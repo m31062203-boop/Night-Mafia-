@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>المافيا أونلاين</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#171a26">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="المافيا">
+<link href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@500;700&family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--night:#171a26;--panel:#222738;--line:#343b52;--lamp:#e9b44c;--blood:#d1495b;--paper:#ece7da;--mut:#9aa0b4}
+*{box-sizing:border-box}
+body{margin:0;background:var(--night);color:var(--paper);font-family:Tajawal,system-ui,Tahoma,sans-serif;line-height:1.6;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#app{max-width:560px;margin:0 auto;padding:14px}
+h1,h2{font-family:"Reem Kufi",Tajawal,sans-serif;margin:6px 0}h1{font-size:34px;color:var(--lamp)}h2{font-size:24px}
+.m{color:var(--mut);font-size:14px;margin:4px 0}.c{text-align:center}.big{font-size:52px;line-height:1.2}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
+button{font:inherit;color:var(--paper);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--lamp);outline-offset:2px}
+button:disabled{opacity:.4;cursor:not-allowed}
+.go{width:100%;background:var(--lamp);color:#1b1500;font-weight:700;border:0;margin-top:8px}
+.on{background:var(--blood);border-color:var(--blood)}
+input[type=text]{font:inherit;width:100%;padding:11px;border-radius:10px;border:1px solid var(--line);background:var(--night);color:var(--paper)}
+.row{display:flex;gap:8px;margin:8px 0}.row>*{flex:1}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px}
+.pr{padding:5px 0;border-bottom:1px solid var(--line)}.dead{opacity:.5;text-decoration:line-through}
+#log{height:190px;overflow-y:auto;background:var(--night);border:1px solid var(--line);border-radius:10px;padding:8px;font-size:15px}
+#log div{margin:2px 0;word-break:break-word}.sys{color:var(--mut)}.k{color:var(--blood)}.d{color:var(--mut);font-style:italic}
+#toast{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--blood);padding:10px 16px;border-radius:10px;display:none;max-width:90%}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast"></div>
+<script>
+const $=s=>document.querySelector(s);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const btn=(x,f,c)=>{const b=el('button',c,x);b.onclick=f;return b};
+const RN={k:'قاتل',d:'دكتور',s:'الشايب',c:'مواطن'},RE={k:'🔪',d:'🩺',s:'🕵️',c:'🏘️'};
+const RD={k:'تقتل لاعباً كل ليلة. في الليل تتحدث مع شريكك بالكتابة فقط.',d:'تنقذ لاعباً كل ليلة (حتى نفسك)، ولا يجوز إنقاذ نفس الشخص ليلتين متتاليتين.',s:'تسأل كل ليلة عن لاعب واحد وتعرف: مواطن أم قاتل.',c:'اكشف القتلة بالنقاش والتصويت.'};
+let ws,S=null,tok,room='',ice=[{urls:'stun:stun.l.google.com:19302'}];
+try{tok=localStorage.tok||(localStorage.tok=crypto.randomUUID())}catch{tok=crypto.randomUUID()}
+const send=o=>ws&&ws.readyState==1&&ws.send(JSON.stringify(o));
+const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t.h);t.h=setTimeout(()=>t.style.display='none',3500)};
+fetch('/config').then(r=>r.json()).then(c=>ice=c.ice).catch(()=>{});
+
+function lobbyScreen(){
+  const q=new URLSearchParams(location.search).get('r')||'';
+  let nm='';try{nm=localStorage.nm||''}catch{}
+  const a=$('#app');a.replaceChildren();
+  const n=el('input');n.type='text';n.id='nm';n.placeholder='اسمك';n.maxLength=16;n.value=nm;
+  const c=el('input');c.type='text';c.id='rc';c.placeholder='رمز الغرفة (اتركه فارغاً لإنشاء غرفة)';c.maxLength=4;c.value=q;
+  const card=el('div','card');card.append(n,el('p','m'),c);
+  card.append(btn(q?'ادخل الغرفة':'أنشئ غرفة جديدة',()=>go(n.value,c.value),'go'));
+  a.append(el('h1','','🎭 المافيا أونلاين'),el('p','m','العب مع أصدقائك: دردشة وصوت وأدوار سرية.'),card);
+  const ins=el('div','card');ins.id='ins';a.append(ins);showIns();
+}
+function go(name,code){
+  name=name.trim();if(!name)return toast('اكتب اسمك أولاً');
+  try{localStorage.nm=name}catch{}
+  room=code.trim().toUpperCase();connect(name);
+}
+function connect(name){
+  ws=new WebSocket((location.protocol=='https:'?'wss':'ws')+'://'+location.host);
+  ws.onopen=()=>send({t:'join',room,name,tok});
+  ws.onmessage=e=>{const m=JSON.parse(e.data);
+    if(m.t=='state'){const first=!S;S=m;room=m.code;if(first)build();render();voiceSync();applyAudio()}
+    else if(m.t=='chat')addChat(m);
+    else if(m.t=='sig')onSig(m);
+    else if(m.t=='err')toast(m.m)};
+  ws.onclose=()=>{if(S){toast('انقطع الاتصال، جارٍ إعادة المحاولة…');setTimeout(()=>connect(name),2000)}};
+  clearInterval(connect.p);connect.p=setInterval(()=>send({t:'ping'}),25000);
+}
+function build(){
+  const a=$('#app');a.replaceChildren();
+  const inp=el('input');inp.type='text';inp.placeholder='اكتب رسالة…';inp.maxLength=300;
+  const sendIt=()=>{if(inp.value.trim()){send({t:'chat',text:inp.value});inp.value=''}};
+  inp.onkeydown=e=>{if(e.key=='Enter')sendIt()};
+  const chat=el('div','card');
+  chat.append(el('div','','💬 الدردشة'),Object.assign(el('div'),{id:'log'}),Object.assign(el('div','row'),{}));
+  chat.lastChild.append(inp,btn('إرسال',sendIt));chat.lastChild.firstChild.style.flex='4';
+  const vc=el('div','card');vc.id='vc';
+  a.append(Object.assign(el('h2'),{id:'hd'}),Object.assign(el('div'),{id:'ac'}),Object.assign(el('div','card'),{id:'pl'}),vc,chat);
+}
+function addChat(m){
+  const l=$('#log');if(!l)return;
+  const d=el('div',m.ch,m.ch=='sys'?m.text:(m.ch=='k'?'🔪 ':m.ch=='d'?'👻 ':'')+m.from+': '+m.text);
+  l.append(d);l.scrollTop=l.scrollHeight;
+}
+const nameOf=id=>(S.players.find(p=>p.id==id)||{}).name||'';
+function render(){
+  const ph=S.phase,y=S.you,me=S.players.find(p=>p.id==S.me),isHost=S.host==S.me;
+  $('#hd').textContent='غرفة '+S.code+' — '+({lobby:'قاعة الانتظار',night:'🌙 الليلة '+S.N,day:'☀️ النهار '+S.N,vote:'🗳️ التصويت',ended:'انتهت اللعبة'}[ph]);
+  $('#pl').replaceChildren(...S.players.map(p=>el('div','pr'+(p.alive?'':' dead'),(p.alive?'':'💀 ')+p.name+(p.id==S.me?' (أنت)':'')+(p.voice?' 🎙️':'')+(p.on?'':' ⚫')+(p.role&&ph!='lobby'?' — '+RE[p.role]+' '+RN[p.role]:'')+(p.voted?' ✔':''))));
+  const a=$('#ac');a.replaceChildren();
+  if(y.role&&ph!='lobby'){
+    const c=el('div','card c');c.append(el('div','big',RE[y.role]),el('h2','','دورك: '+RN[y.role]),el('p','m',RD[y.role]));
+    if(y.mates&&y.mates.length)c.append(el('p','','شريكك: '+y.mates.map(nameOf).join('، ')));
+    a.append(c);
+  }
+  if(S.msg&&ph!='lobby')a.append(el('div','card c',S.msg));
+  if(ph=='lobby'){
+    const c=el('div','card');
+    c.append(el('p','','شارك الرابط مع أصدقائك:'),btn('نسخ رابط الغرفة',()=>{navigator.clipboard.writeText(location.origin+'/?r='+S.code).then(()=>toast('تم نسخ الرابط'))}));
+    if(isHost){
+      const n=S.players.length,k2=el('input');k2.type='checkbox';k2.disabled=n<7;
+      const rv=el('input');rv.type='checkbox';rv.checked=true;
+      const l1=el('label','m');l1.append(k2,' قاتلان (يحتاج 7 لاعبين)');
+      const l2=el('label','m');l2.append(rv,' كشف دور من يموت أو يُطرد');
+      c.append(el('br'),l1,el('br'),l2,btn('ابدأ اللعبة ('+n+' لاعبين)',()=>send({t:'start',kc:k2.checked?2:1,rv:rv.checked}),'go'));
+      c.lastChild.disabled=n<5;
+    }else c.append(el('p','m','بانتظار المضيف ليبدأ اللعبة…'));
+    a.append(c);
+  }
+  if(ph=='night'){
+    const c=el('div','card c');
+    if(y.alive&&y.act){
+      c.append(el('h2','',{k:'اختر ضحية',d:'اختر من تنقذه',s:'اختر من تسأل عنه'}[y.role]));
+      const g=el('div','grid');
+      S.players.filter(p=>p.alive&&p.id!=S.me&&!(y.role=='k'&&(y.mates||[]).includes(p.id))||(y.role=='d'&&p.alive&&p.id==S.me)).forEach(p=>{
+        const b=btn(p.name,()=>send({t:'act',target:p.id}),p.id==y.picked?'on':'');
+        b.disabled=(y.role=='d'&&p.id==y.last)||(y.role=='s'&&!!y.picked);g.append(b);
+      });
+      c.append(g);
+      if(y.result)c.append(el('h2','',y.result.name+': '+(y.result.k?'🔪 قاتل':'✅ مواطن')));
+    }else c.append(el('p','',y.alive?'🌙 الجميع نائم… انتظر الصباح.':'👻 أنت خارج اللعبة، شاهد بصمت.'));
+    a.append(c);
+  }
+  if(ph=='day'){
+    const c=el('div','card c');c.append(el('p','','تناقشوا الآن بالصوت أو الكتابة.'));
+    if(isHost)c.append(btn('بدء التصويت',()=>send({t:'tovote'}),'go'));
+    a.append(c);
+  }
+  if(ph=='vote'){
+    const c=el('div','card c');
+    if(y.alive){
+      c.append(el('h2','','من تطرد؟'));const g=el('div','grid');
+      S.players.filter(p=>p.alive&&p.id!=S.me).forEach(p=>g.append(btn(p.name,()=>send({t:'vote',target:p.id}),y.vote==p.id?'on':'')));
+      g.append(btn('تخطي',()=>send({t:'vote',target:null}),y.vote===null?'on':''));c.append(g);
+    }else c.append(el('p','','👻 الأحياء يصوّتون الآن.'));
+    a.append(c);
+  }
+  if(ph=='ended'){
+    const c=el('div','card c');c.append(el('div','big',S.winner=='k'?'🔪':'🏘️'),el('h2','',S.winner=='k'?'فاز القتلة':'فاز المواطنون'));
+    if(isHost)c.append(btn('لعبة جديدة',()=>send({t:'again'}),'go'));
+    a.append(c);
+  }
+  const vc=$('#vc');vc.replaceChildren(el('div','m','🎙️ الصوت: يُكتم المايك تلقائياً في الليل، ولا يسمع الأحياءُ الموتى.'));
+  const row=el('div','row');
+  row.append(btn(voiceOn?'🔇 اخرج من الصوت':'🎧 انضم إلى الصوت',voiceToggle));
+  if(voiceOn&&mic)row.append(btn(muted?'🎙️ افتح المايك':'🔈 اكتم المايك',()=>{muted=!muted;applyAudio();render()}));
+  vc.append(row);
+}
+/* ---- voice (WebRTC mesh, signaling through the game server) ---- */
+let mic=null,voiceOn=false,muted=false,pcs={},aud={};
+async function voiceToggle(){
+  if(!voiceOn){
+    if(!window.RTCPeerConnection)return toast('متصفحك لا يدعم الصوت');
+    try{mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}
+    catch{mic=null;toast('تعذّر الوصول للمايك، ستسمع فقط (يحتاج HTTPS وإذناً من المتصفح)')}
+    voiceOn=true;send({t:'voice',on:true});
+  }else{
+    voiceOn=false;if(mic)mic.getTracks().forEach(t=>t.stop());mic=null;
+    Object.keys(pcs).forEach(closePc);send({t:'voice',on:false});
+  }
+  render();
+}
+function closePc(id){if(pcs[id]){pcs[id].close();delete pcs[id]}if(aud[id]){aud[id].srcObject=null;delete aud[id]}}
+function mkPc(id){
+  const pc=new RTCPeerConnection({iceServers:ice});pcs[id]=pc;pc.q=[];
+  pc.onicecandidate=e=>e.candidate&&send({t:'sig',to:id,data:{c:e.candidate}});
+  pc.ontrack=e=>{let a=aud[id];if(!a){a=aud[id]=new Audio();a.autoplay=true}a.srcObject=e.streams[0];a.play().catch(()=>{});applyAudio()};
+  pc.onconnectionstatechange=()=>{if(pc.connectionState=='failed')closePc(id)};
+  if(mic)mic.getTracks().forEach(t=>pc.addTrack(t,mic));else pc.addTransceiver('audio',{direction:'recvonly'});
+  return pc;
+}
+function voiceSync(){
+  if(!voiceOn)return;
+  S.players.forEach(p=>{if(p.id!=S.me&&p.voice&&!pcs[p.id]&&S.me<p.id)call(p.id)});
+  Object.keys(pcs).forEach(id=>{const p=S.players.find(x=>x.id==id);if(!p||!p.voice)closePc(id)});
+}
+async function call(id){const pc=mkPc(id);await pc.setLocalDescription(await pc.createOffer());send({t:'sig',to:id,data:{d:pc.localDescription}})}
+async function onSig(m){
+  if(!voiceOn)return;const d=m.data;let pc=pcs[m.from];
+  const flush=()=>{pc.q.splice(0).forEach(c=>pc.addIceCandidate(c).catch(()=>{}))};
+  if(d.d){
+    if(d.d.type=='offer'){
+      if(pc)closePc(m.from);pc=mkPc(m.from);
+      await pc.setRemoteDescription(d.d);await pc.setLocalDescription(await pc.createAnswer());
+      send({t:'sig',to:m.from,data:{d:pc.localDescription}});flush();
+    }else if(pc){await pc.setRemoteDescription(d.d);flush()}
+  }else if(d.c&&pc){pc.remoteDescription?pc.addIceCandidate(d.c).catch(()=>{}):pc.q.push(d.c)}
+}
+function applyAudio(){
+  if(!S)return;
+  const me=S.players.find(p=>p.id==S.me),ph=S.phase,open=ph=='lobby'||ph=='ended';
+  for(const id in aud){const p=S.players.find(x=>x.id==id);aud[id].muted=!p||(!open&&(ph=='night'||(me.alive&&!p.alive)))}
+  if(mic)mic.getAudioTracks().forEach(t=>t.enabled=!muted&&(open||ph!='night'));
+}
+let ip=null;
+function showIns(){
+  const i=$('#ins');if(!i)return;i.replaceChildren();
+  if(matchMedia('(display-mode: standalone)').matches||navigator.standalone){i.remove();return}
+  if(ip)i.append(btn('📲 ثبّت التطبيق على جوالك',()=>{ip.prompt();ip=null;i.remove()}));
+  else i.append(el('p','m','لتثبيت اللعبة كتطبيق: افتح قائمة المتصفح (⋮ في أندرويد، أو زر المشاركة في آيفون) واختر «إضافة إلى الشاشة الرئيسية».'));
+}
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();ip=e;showIns()});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+lobbyScreen();
+</script>
+</body>
+</html>
